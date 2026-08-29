@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CareGraph AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --text: #e2e8f0;
+    --muted: #94a3b8; --good: #34d399; --warn: #fbbf24; --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  header {
+    padding: 20px 32px; border-bottom: 1px solid #334155;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 20px; margin: 0; }
+  header .tag { color: var(--muted); font-size: 13px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+  .card {
+    background: var(--card); border-radius: 12px; padding: 20px;
+    border: 1px solid #334155;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--accent); }
+  .full { grid-column: 1 / -1; }
+  input, button, select, textarea {
+    font: inherit; border-radius: 8px; border: 1px solid #334155;
+    background: #0f172a; color: var(--text); padding: 8px 10px;
+  }
+  button {
+    background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; border: none;
+  }
+  button:hover { opacity: .9; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #334155; }
+  th { color: var(--muted); font-weight: 500; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .pill.done { background: rgba(52,211,153,.15); color: var(--good); }
+  .pill.processing { background: rgba(251,191,36,.15); color: var(--warn); }
+  .pill.failed { background: rgba(248,113,113,.15); color: var(--danger); }
+  #answer { font-size: 14px; line-height: 1.5; }
+  #sources { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .muted { color: var(--muted); font-size: 12px; }
+  code { background: #0f172a; padding: 2px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CareGraph AI</h1>
+  <span class="tag">structured intelligence from your health records</span>
+</header>
+
+<main>
+
+  <div class="card full">
+    <h2>1 · Account</h2>
+    <div class="row">
+      <input id="displayName" placeholder="Your name" value="Demo Patient">
+      <button onclick="createUser()">Create / Reset Demo Account</button>
+      <span class="muted" id="tenantInfo">No account yet.</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Upload a Report (FR-1)</h2>
+    <div class="row">
+      <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png">
+      <button onclick="uploadDoc()">Upload &amp; Process</button>
+    </div>
+    <p class="muted">PDF, JPG, or PNG. Processed synchronously in this MVP (queued via Celery/Redis in production).</p>
+    <div id="uploadStatus" class="muted"></div>
+  </div>
+
+  <div class="card">
+    <h2>Documents</h2>
+    <table id="docTable"><thead><tr><th>File</th><th>Status</th><th>Time</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card full">
+    <h2>3 · Entity Verification (FR-2)</h2>
+    <p class="muted">Confirm or correct extracted values before they're committed as fact.</p>
+    <table id="entityTable">
+      <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Date</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card full">
+    <h2>4 · Temporal Trend (FR-4)</h2>
+    <div class="row">
+      <select id="biomarkerSelect">
+        <option>HbA1c</option><option>Glucose</option><option>LDL</option>
+        <option>Cholesterol</option><option>TSH</option><option>Vitamin D</option>
+      </select>
+      <button onclick="loadTrend()">Show Trend</button>
+    </div>
+    <canvas id="trendChart" height="90"></canvas>
+  </div>
+
+  <div class="card full">
+    <h2>5 · Ask CareGraph (RAG Q&amp;A)</h2>
+    <div class="row">
+      <input id="queryInput" style="flex:1" placeholder='e.g. "How has my HbA1c changed?"'>
+      <button onclick="askQuery()">Ask</button>
+    </div>
+    <div id="answer"></div>
+    <div id="sources"></div>
+  </div>
+
+  <div class="card">
+    <h2>Consult Summary (SOAP)</h2>
+    <button onclick="loadSummary()">Generate</button>
+    <div id="summary" style="margin-top:10px; font-size:13px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>Knowledge Graph Snapshot</h2>
+    <button onclick="loadGraphSummary()">Refresh</button>
+    <div id="graphSummary" style="margin-top:10px; font-size:13px;"></div>
+  </div>
+
+</main>
+
+<script>
+let API_KEY = localStorage.getItem("cg_api_key") || null;
+let TENANT_NAME = localStorage.getItem("cg_tenant_name") || null;
+const BASE = "";
+
+function headers(json=false) {
+  const h = {};
+  if (API_KEY) h["X-API-Key"] = API_KEY;
+  if (json) h["Content-Type"] = "application/json";
+  return h;
+}
+
+function refreshTenantInfo() {
+  document.getElementById("tenantInfo").textContent = API_KEY
+    ? `Signed in as ${TENANT_NAME} (key: ${API_KEY.slice(0,8)}…)`
+    : "No account yet.";
+}
+
+async function createUser() {
+  const display_name = document.getElementById("displayName").value || "Demo Patient";
+  const res = await fetch(BASE + "/api/users", {
+    method: "POST", headers: headers(true), body: JSON.stringify({display_name})
+  });
+  const data = await res.json();
+  API_KEY = data.api_key; TENANT_NAME = data.display_name;
+  localStorage.setItem("cg_api_key", API_KEY);
+  localStorage.setItem("cg_tenant_name", TENANT_NAME);
+  refreshTenantInfo();
+  loadDocs(); loadEntities();
+}
+
+async function uploadDoc() {
+  if (!API_KEY) { alert("Create an account first."); return; }
+  const file = document.getElementById("fileInput").files[0];
+  if (!file) { alert("Choose a file first."); return; }
+  const fd = new FormData(); fd.append("file", file);
+  document.getElementById("uploadStatus").textContent = "Processing…";
+  const res = await fetch(BASE + "/api/documents", { method: "POST", headers: headers(false), body: fd });
+  const data = await res.json();
+  document.getElementById("uploadStatus").textContent = res.ok
+    ? `Done in ${data.processing_seconds}s — ${data.entities_found} entities found.`
+    : `Error: ${data.error}`;
+  loadDocs(); loadEntities();
+}
+
+async function loadDocs() {
+  if (!API_KEY) return;
+  const res = await fetch(BASE + "/api/documents", { headers: headers() });
+  const docs = await res.json();
+  const tbody = document.querySelector("#docTable tbody");
+  tbody.innerHTML = docs.map(d => `<tr>
+    <td>${d.filename}</td>
+    <td><span class="pill ${d.status}">${d.status}</span></td>
+    <td>${new Date(d.uploaded_at*1000).toLocaleTimeString()}</td>
+  </tr>`).join("") || `<tr><td colspan="3" class="muted">No documents yet.</td></tr>`;
+}
+
+async function loadEntities() {
+  if (!API_KEY) return;
+  const res = await fetch(BASE + "/api/entities", { headers: headers() });
+  const rows = await res.json();
+  const tbody = document.querySelector("#entityTable tbody");
+  tbody.innerHTML = rows.map(e => `<tr>
+    <td>${e.entity_type}</td><td>${e.name||""}</td>
+    <td>${e.value||""}${e.unit||""}</td><td>${e.entity_date||""}</td>
+    <td>${e.confirmed ? "✅ confirmed" : "⏳ pending"}</td>
+    <td>${e.confirmed ? "" : `<button onclick="confirmEntity('${e.entity_id}')">Confirm</button>`}</td>
+  </tr>`).join("") || `<tr><td colspan="6" class="muted">No entities yet — upload a document.</td></tr>`;
+}
+
+async function confirmEntity(id) {
+  await fetch(BASE + `/api/entities/${id}/confirm`, { method: "POST", headers: headers(true), body: "{}" });
+  loadEntities();
+}
+
+let chart;
+async function loadTrend() {
+  if (!API_KEY) { alert("Create an account first."); return; }
+  const biomarker = document.getElementById("biomarkerSelect").value;
+  const res = await fetch(BASE + `/api/trend/${encodeURIComponent(biomarker)}`, { headers: headers() });
+  const data = await res.json();
+  const ctx = document.getElementById("trendChart");
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: data.points.map(p => p.date),
+      datasets: [{ label: biomarker, data: data.points.map(p => p.value), borderColor: "#38bdf8", tension: .3 }]
+    },
+    options: { plugins: { legend: { labels: { color: "#e2e8f0" } } },
+      scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+  });
+}
+
+async function askQuery() {
+  if (!API_KEY) { alert("Create an account first."); return; }
+  const q = document.getElementById("queryInput").value;
+  if (!q) return;
+  const res = await fetch(BASE + "/api/query", { method: "POST", headers: headers(true), body: JSON.stringify({query: q}) });
+  const data = await res.json();
+  document.getElementById("answer").textContent = data.answer;
+  document.getElementById("sources").innerHTML = data.sources.length
+    ? "Sources: " + data.sources.map(s => `<code>${s.filename}</code>`).join(", ")
+    : "";
+}
+
+async function loadSummary() {
+  if (!API_KEY) return;
+  const res = await fetch(BASE + "/api/consult-summary", { headers: headers() });
+  const s = await res.json();
+  document.getElementById("summary").innerHTML =
+    `<b>S:</b> ${s.subjective}<br><b>O:</b> ${s.objective}<br><b>A:</b> ${s.assessment}<br><b>P:</b> ${s.plan}`;
+}
+
+async function loadGraphSummary() {
+  if (!API_KEY) return;
+  const res = await fetch(BASE + "/api/graph-summary", { headers: headers() });
+  const s = await res.json();
+  document.getElementById("graphSummary").innerHTML =
+    `Nodes: ${s.node_count}, Edges: ${s.edge_count}<br>` +
+    Object.entries(s.by_type).map(([k,v]) => `${k}: ${v}`).join("<br>");
+}
+
+refreshTenantInfo();
+if (API_KEY) { loadDocs(); loadEntities(); }
+</script>
+</body>
+</html>

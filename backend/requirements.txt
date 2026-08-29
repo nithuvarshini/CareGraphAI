@@ -1,0 +1,16 @@
+# CareGraph AI — MVP backend dependencies
+# All of these are offline-installable and used by the code as shipped.
+# See IMPLEMENTATION.md for the production-stack packages (FastAPI, Neo4j
+# driver, chromadb/qdrant-client, langchain, celery, redis, etc.) that
+# replace these once you have normal internet access to `pip install`.
+
+Flask==3.1.3
+Werkzeug==3.1.7
+opencv-python-headless==4.13.0.92
+pytesseract==0.3.13
+pillow==12.1.1
+pdfminer.six==20251230
+python-dateutil==2.9.0.post0
+networkx==3.6.1
+scikit-learn==1.8.0
+numpy==2.4.4
