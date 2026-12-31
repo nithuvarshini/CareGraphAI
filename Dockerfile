@@ -23,4 +23,4 @@ RUN mkdir -p /app/data/uploads && chmod -R 777 /app/data
 ENV PORT=7860
 EXPOSE 7860
 
-CMD ["sh", "-c", "gunicorn --chdir backend --bind 0.0.0.0:${PORT:-7860} --workers 2 --threads 4 --timeout 120 app:app"]
+CMD ["sh", "-c", "python -c \"import sys; sys.path.insert(0, 'backend'); import db; db.init_db()\" && exec gunicorn --chdir backend --bind 0.0.0.0:${PORT:-7860} --workers 2 --threads 4 --timeout 120 app:app"]

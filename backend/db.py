@@ -92,6 +92,25 @@ def init_db():
     conn = get_conn()
     ts_type = "DOUBLE PRECISION" if pg else "REAL"
 
+    if pg:
+        # Prevent concurrent gunicorn workers from racing on CREATE TABLE IF NOT EXISTS
+        conn.execute("SELECT pg_advisory_lock(73491234)")
+
+    try:
+        _create_schema(conn, pg, ts_type)
+        conn.commit()
+    finally:
+        if pg:
+            try:
+                conn.execute("SELECT pg_advisory_unlock(73491234)")
+                conn.commit()
+            except Exception:
+                pass
+        conn.close()
+
+
+def _create_schema(conn, pg, ts_type):
+
     conn.execute(f"""
     CREATE TABLE IF NOT EXISTS users (
         tenant_id     TEXT PRIMARY KEY,
@@ -180,9 +199,6 @@ def init_db():
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ent_tenant ON entities(tenant_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ent_doc ON entities(doc_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_tenant ON graph_edges(tenant_id)")
-
-    conn.commit()
-    conn.close()
 
 
 def new_id(prefix):
