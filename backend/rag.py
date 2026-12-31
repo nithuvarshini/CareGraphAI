@@ -1,156 +1,247 @@
 """
-rag.py — RAG Reasoning & Temporal Layer (blueprint 1D).
+rag.py — Graph + TF-IDF Retrieval Reasoning, Source-Cited Q&A & SOAP Summaries.
 
-Production blueprint orchestrates a local/private LLM (Ollama running
-Mistral/Llama 3) or a cloud endpoint (Groq) via LangChain/LlamaIndex to
-read the Graph + Vector store and produce an answer. This sandbox has no
-network egress, so no LLM API can be called. Instead this module wires
-the SAME retrieval steps (graph query + vector search) into a templated
-answer composer, so the orchestration logic and FR-3 (source
-traceability) are fully real and testable — only the final "write a
-natural-language answer" step is a template rather than an LLM call.
-
-To go to production: replace `compose_answer()` with a call to your LLM
-of choice (see IMPLEMENTATION.md, "Wiring in a Real LLM") — the retrieved
-`graph_facts` and `vector_hits` are already exactly the context you'd
-pass into that prompt.
+Combines NetworkX temporal biomarker queries (12 tracked biomarkers) with
+TF-IDF cosine document retrieval to produce clear, grounded answers with
+exact source citations (FR-3) and doctor-ready SOAP consult summaries.
 """
 
-import re
+import db
+import extraction
 import graphstore
 import vectorstore
-import db
 
-BIOMARKER_HINTS = [
-    "HbA1c", "Glucose", "LDL", "HDL", "Cholesterol", "TSH", "Creatinine",
-    "Vitamin D", "Hemoglobin", "WBC", "Platelets", "Triglycerides",
-]
+BIOMARKER_HINTS = extraction.BIOMARKERS
 
-# Small lookup so the SOAP "Assessment" line can turn an already-extracted
-# ICD-10 code into a readable condition name, instead of only relying on
-# CONDITION_KEYWORDS (extraction.py). Fixes a real gap found during testing:
-# a document had ICD-10 E78.5 (hyperlipidemia) extracted correctly, but the
-# summary still said "No conditions flagged" because "hyperlipidemia" wasn't
-# in the keyword list. Not exhaustive — extend as needed, or replace with a
-# real ICD-10 lookup table/API when upgrading past the offline MVP stage.
 ICD10_TO_CONDITION = {
     "E78.5": "Hyperlipidemia",
-    "E11.9": "Type 2 Diabetes Mellitus",
-    "I10": "Essential Hypertension",
+    "E78.2": "Mixed Hyperlipidemia",
+    "E11.9": "Type 2 Diabetes",
+    "E11.65": "Type 2 Diabetes with Hyperglycemia",
+    "E10.9": "Type 1 Diabetes",
     "E03.9": "Hypothyroidism",
+    "E05.90": "Hyperthyroidism",
+    "E55.9": "Vitamin D Deficiency",
+    "I10": "Essential Hypertension",
     "J45.9": "Asthma",
+    "J45.909": "Asthma",
+    "J44.9": "COPD",
+    "N18.9": "Chronic Kidney Disease",
+    "D64.9": "Anemia",
+    "E66.9": "Obesity",
+    "F32.9": "Depression",
+    "F41.9": "Anxiety",
+    "K21.9": "GERD",
 }
 
 
 def _detect_biomarker(query):
-    for b in BIOMARKER_HINTS:
-        if b.lower() in query.lower():
-            return b
+    low = query.lower()
+    # Check aliases longest-first (e.g. "hemoglobin a1c" before "hemoglobin")
+    for alias in sorted(extraction.BIOMARKER_ALIASES.keys(), key=len, reverse=True):
+        if alias in low:
+            return extraction.BIOMARKER_ALIASES[alias]
     return None
+
+
+def _is_med_query(query):
+    low = query.lower()
+    return any(w in low for w in ("medication", "medicine", "meds", "drug", "prescription", "taking", "dose", "dosage"))
+
+
+def _is_condition_query(query):
+    low = query.lower()
+    return any(w in low for w in ("condition", "diagnosis", "diagnoses", "disease", "icd", "problem", "flagged"))
+
+
+def _is_lab_query(query):
+    low = query.lower()
+    return any(w in low for w in ("lab", "result", "biomarker", "blood test", "all labs", "latest report"))
+
+
+def _dedup_labs(labs):
+    seen = set()
+    out = []
+    for l in labs:
+        canon = extraction.canonical_biomarker(l.get("name")) or l.get("name")
+        key = (canon, str(l.get("value")), (l.get("unit") or "").lower(), l.get("entity_date") or "")
+        if key not in seen:
+            seen.add(key)
+            copy = dict(l)
+            copy["name"] = canon
+            out.append(copy)
+    out.sort(key=lambda x: x.get("entity_date") or "")
+    return out
+
+
+def _collect_conditions(entities):
+    names = {e["name"] for e in entities if e["entity_type"] == "condition" and e.get("name")}
+    for e in entities:
+        if e["entity_type"] == "icd10" and e.get("name") in ICD10_TO_CONDITION:
+            names.add(ICD10_TO_CONDITION[e["name"]])
+    return sorted(names)
+
+
+def _collect_meds(entities):
+    meds = set()
+    for e in entities:
+        if e["entity_type"] == "medication" and e.get("name"):
+            val = e.get("value") or ""
+            unit = e.get("unit") or ""
+            meds.add(f"{e['name']} {val}{unit}".strip())
+    return sorted(meds)
 
 
 def answer_query(tenant_id, query):
     biomarker = _detect_biomarker(query)
-    graph_facts = []
-    trend = []
-
-    if biomarker:
-        trend = graphstore.find_trend(tenant_id, biomarker)
-        if len(trend) >= 2:
-            graph_facts.append(
-                f"{biomarker} has {len(trend)} recorded points: "
-                + ", ".join(f"{p['date']}={p['value']}{p['unit']}" for p in trend)
-            )
-
+    trend = graphstore.find_trend(tenant_id, biomarker) if biomarker else []
     vector_hits = vectorstore.search(tenant_id, query, top_k=3)
+    entities = db.list_entities(tenant_id)
 
-    answer = compose_answer(query, biomarker, trend, vector_hits)
+    answer = compose_answer(query, biomarker, trend, vector_hits, entities)
 
     return {
         "answer": answer,
         "biomarker_detected": biomarker,
-        "trend_points": trend,          # feeds FR-4 auto line-chart
-        "sources": [                    # FR-3: source traceability
-            {"doc_id": h["doc_id"], "filename": h["filename"], "score": h["score"]}
+        "trend_points": trend,
+        "sources": [
+            {
+                "doc_id": h["doc_id"],
+                "filename": h["filename"],
+                "score": h["score"],
+                "snippet": h["snippet"],
+            }
             for h in vector_hits
         ],
     }
 
 
-def compose_answer(query, biomarker, trend, vector_hits):
+def compose_answer(query, biomarker, trend, vector_hits, entities):
     parts = []
 
-    if biomarker and len(trend) >= 2:
-        first, last = trend[0], trend[-1]
-        direction = "unchanged"
-        try:
-            if float(last["value"]) > float(first["value"]):
-                direction = "increased"
-            elif float(last["value"]) < float(first["value"]):
-                direction = "decreased"
-        except ValueError:
-            pass
-        parts.append(
-            f"Looking at your records, {biomarker} {direction} from {first['value']}"
-            f"{first['unit']} on {first['date']} to {last['value']}{last['unit']} "
-            f"on {last['date']} ({len(trend)} data points found)."
-        )
-    elif biomarker:
-        parts.append(f"I found fewer than 2 recorded values for {biomarker}, so a trend line isn't available yet.")
+    if biomarker:
+        if len(trend) >= 2:
+            first, last = trend[0], trend[-1]
+            delta = round(last["value"] - first["value"], 2)
+            if delta > 0:
+                direction = f"increased by {delta}{last['unit']}"
+            elif delta < 0:
+                direction = f"decreased by {abs(delta)}{last['unit']}"
+            else:
+                direction = "remained unchanged"
+            parts.append(
+                f"Your {biomarker} {direction}, moving from {first['raw_value']}{first['unit']} "
+                f"on {first['date']} to {last['raw_value']}{last['unit']} on {last['date']} "
+                f"across {len(trend)} recorded readings."
+            )
+        elif len(trend) == 1:
+            p = trend[0]
+            parts.append(
+                f"I found 1 recorded {biomarker} reading: {p['raw_value']}{p['unit']} on {p['date']} "
+                f"(from \"{p['filename']}\"). Upload another dated report to plot a trend line."
+            )
+        else:
+            parts.append(f"No recorded values for {biomarker} were found in your uploaded reports yet.")
+
+    if _is_med_query(query):
+        meds = _collect_meds(entities)
+        if meds:
+            parts.append("Recorded medications: " + ", ".join(meds) + ".")
+        else:
+            parts.append("No medications have been extracted from your reports yet.")
+
+    if _is_condition_query(query):
+        conds = _collect_conditions(entities)
+        icd_codes = sorted({e["name"] for e in entities if e["entity_type"] == "icd10" and e.get("name")})
+        if conds:
+            line = "Identified conditions: " + ", ".join(conds)
+            if icd_codes:
+                line += f" (ICD-10: {', '.join(icd_codes)})"
+            parts.append(line + ".")
+        elif icd_codes:
+            parts.append("Extracted ICD-10 codes: " + ", ".join(icd_codes) + ".")
+        else:
+            parts.append("No conditions or ICD-10 codes have been flagged in your reports yet.")
+
+    if not biomarker and not _is_med_query(query) and not _is_condition_query(query) and _is_lab_query(query):
+        labs = _dedup_labs([e for e in entities if e["entity_type"] == "lab_value"])
+        if labs:
+            latest = labs[-8:]
+            parts.append(
+                "Latest lab values: "
+                + "; ".join(f"{l['name']} {l['value']}{l['unit']} ({l['entity_date'] or 'date unknown'})" for l in latest)
+                + "."
+            )
 
     if vector_hits:
         top = vector_hits[0]
         parts.append(
-            f"The most relevant document is \"{top['filename']}\" "
-            f"(similarity {top['score']}); you can open it to see the exact source."
+            f"Best matching source: \"{top['filename']}\" (relevance {top['score']:.2f})."
         )
-    elif not biomarker:
-        parts.append("I couldn't find any processed documents matching that question yet.")
+    elif not parts:
+        parts.append(
+            "I couldn't find matching records in your account yet. "
+            "Upload a PDF or scanned medical report to get started."
+        )
 
-    return " ".join(parts) if parts else "I don't have enough data yet to answer that — try uploading a report first."
+    return " ".join(parts)
 
 
 def consult_summary(tenant_id):
-    """'Consult Summary' for doctors — SOAP-format one-pager (blueprint,
-    UX section, Medical Doctors)."""
+    """Generate a doctor-ready SOAP-format clinical summary."""
+    docs = [d for d in db.list_documents(tenant_id) if d["status"] == "done"]
     entities = db.list_entities(tenant_id)
-    meds = [e for e in entities if e["entity_type"] == "medication"]
-    conditions = [e for e in entities if e["entity_type"] == "condition"]
-    labs = [e for e in entities if e["entity_type"] == "lab_value"]
-    icd10s = [e for e in entities if e["entity_type"] == "icd10"]
+    labs = _dedup_labs([e for e in entities if e["entity_type"] == "lab_value"])
+    meds = _collect_meds(entities)
+    conditions = _collect_conditions(entities)
+    icd10s = sorted({e["name"] for e in entities if e["entity_type"] == "icd10" and e.get("name")})
 
-    subjective = "Patient-provided documents processed via CareGraph AI ingestion."
-    # de-dup lab readings on (name, value, unit, date) — repeated uploads of
-    # the same report, or overlapping OCR passes, were producing duplicate
-    # lines in the Objective section.
-    seen = set()
-    dedup_labs = []
-    for l in labs:
-        key = (l["name"], l["value"], l["unit"], l["entity_date"])
-        if key not in seen:
-            seen.add(key)
-            dedup_labs.append(l)
-    objective = "; ".join(
-        f"{l['name']}: {l['value']}{l['unit']} ({l['entity_date'] or 'date unknown'})"
-        for l in dedup_labs[-10:]
-    ) or "No lab values recorded."
+    confirmed_count = sum(1 for e in entities if e.get("confirmed"))
+    total_count = len(entities)
 
-    # Condition names come from two sources now: the keyword list
-    # (extraction.py CONDITION_KEYWORDS) AND any ICD-10 code we can map to a
-    # readable name — previously only the keyword list was used, so codes
-    # like E78.5 (hyperlipidemia) were extracted but never surfaced here.
-    condition_names = {c["name"] for c in conditions}
-    condition_names |= {
-        ICD10_TO_CONDITION[code["name"]]
-        for code in icd10s
-        if code["name"] in ICD10_TO_CONDITION
-    }
-    assessment = ", ".join(sorted(condition_names)) or "No conditions flagged."
-    plan = ", ".join(sorted({f"{m['name']} {m['value']}{m['unit']}" for m in meds})) or "No medications recorded."
+    if docs:
+        dates = sorted({e["entity_date"] for e in entities if e.get("entity_date")})
+        span = f" spanning {dates[0]} to {dates[-1]}" if len(dates) >= 2 else (f" dated {dates[0]}" if dates else "")
+        subjective = (
+            f"Summary compiled from {len(docs)} uploaded patient report(s){span}. "
+            f"{confirmed_count} of {total_count} extracted clinical entities verified by patient."
+        )
+    else:
+        subjective = "No processed patient reports available yet."
+
+    objective = (
+        "; ".join(
+            f"{l['name']}: {l['value']}{l['unit']} ({l['entity_date'] or 'date unknown'})"
+            for l in labs[-15:]
+        )
+        or "No lab values recorded."
+    )
+
+    assessment_parts = []
+    if conditions:
+        assessment_parts.append(", ".join(conditions))
+    if icd10s:
+        assessment_parts.append(f"ICD-10 codes: {', '.join(icd10s)}")
+    assessment = " | ".join(assessment_parts) if assessment_parts else "No conditions flagged."
+
+    plan = ", ".join(meds) if meds else "No medications recorded."
 
     return {
         "subjective": subjective,
         "objective": objective,
         "assessment": assessment,
         "plan": plan,
+        "source_documents": [d["filename"] for d in docs],
+        "verified_entities": confirmed_count,
+        "total_entities": total_count,
+        "labs_table": [
+            {
+                "name": l["name"],
+                "value": l["value"],
+                "unit": l.get("unit") or "",
+                "date": l.get("entity_date") or "Unknown",
+                "confirmed": bool(l.get("confirmed")),
+            }
+            for l in labs
+        ],
     }

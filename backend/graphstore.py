@@ -1,24 +1,22 @@
 """
-graphstore.py — The Knowledge Graph half of "The Brain" (blueprint 1C).
+graphstore.py — Per-tenant Knowledge Graph built on NetworkX.
 
-Production blueprint calls for PostgreSQL+Apache AGE or Neo4j Community
-Edition with a "Graph-per-User" or UserID-labelled global graph. This
-sandbox has no network access to run a Neo4j/AGE server, so this module
-builds the same per-tenant, node/edge shaped graph in-memory with
-networkx and persists edges via db.py (SQLite). The query interface
-(`build_tenant_graph`, `find_trend`) is what RAG.py depends on — moving
-to Neo4j later means rewriting this file's internals and keeping the
-function signatures the same.
+Connects each patient's clinical entities across uploaded documents:
+  MEDICATION -TREATS-> CONDITION
+  LAB_VALUE  -MEASURED_ON-> DATE
+  CONDITION  -CODED_AS-> ICD10
+
+Provides chronological biomarker trend queries across the 12 tracked
+biomarkers and full node/edge snapshots for interactive visualization.
 """
 
 import networkx as nx
 import db
+import extraction
 
 
 def build_tenant_graph(tenant_id):
-    """Rebuild an in-memory graph for one tenant from entities + edges.
-    Mirrors the blueprint's UserID-labelled global graph: every node/edge
-    only ever comes from rows already filtered by tenant_id (FR-5)."""
+    """Build an isolated in-memory MultiDiGraph for one tenant."""
     g = nx.MultiDiGraph()
 
     for e in db.list_entities(tenant_id):
@@ -32,11 +30,7 @@ def build_tenant_graph(tenant_id):
 
 
 def auto_link_document_entities(tenant_id, doc_id):
-    """Very small heuristic linker: within one document, connect each
-    medication to any condition mentioned in the same doc (MEDICATION
-    -TREATS-> CONDITION), and each lab_value to the document's date node
-    (LAB -MEASURED_ON-> DATE). This stands in for the graph-construction
-    logic a production pipeline would drive off clinical ontologies."""
+    """Create deduplicated relationship edges among entities from the same document."""
     conn = db.get_conn()
     rows = conn.execute(
         "SELECT * FROM entities WHERE tenant_id=? AND doc_id=?", (tenant_id, doc_id)
@@ -47,43 +41,111 @@ def auto_link_document_entities(tenant_id, doc_id):
     meds = [r for r in rows if r["entity_type"] == "medication"]
     conditions = [r for r in rows if r["entity_type"] == "condition"]
     labs = [r for r in rows if r["entity_type"] == "lab_value"]
-    dates = [r for r in rows if r["entity_type"] == "date"]
+    icd10s = [r for r in rows if r["entity_type"] == "icd10"]
+    dates = sorted(
+        [r for r in rows if r["entity_type"] == "date"],
+        key=lambda r: r.get("entity_date") or "",
+    )
 
     for med in meds:
         for cond in conditions:
             db.insert_edge(tenant_id, med["entity_id"], cond["entity_id"], "TREATS")
 
+    for cond in conditions:
+        for code in icd10s:
+            db.insert_edge(tenant_id, cond["entity_id"], code["entity_id"], "CODED_AS")
+
     if dates:
+        primary_date_node = dates[0]
         for lab in labs:
-            db.insert_edge(tenant_id, lab["entity_id"], dates[0]["entity_id"], "MEASURED_ON")
+            # Prefer a date node matching the lab's entity_date if present
+            target = next(
+                (d for d in dates if d.get("entity_date") == lab.get("entity_date")),
+                primary_date_node,
+            )
+            db.insert_edge(tenant_id, lab["entity_id"], target["entity_id"], "MEASURED_ON")
 
 
 def find_trend(tenant_id, biomarker_name):
-    """FR-4: Temporal Analysis — return sorted (date, value) points for a
-    biomarker across all of the tenant's documents, for line-chart data.
-    NOTE: this string-sorts on p["date"]. That's only chronologically
-    correct because extraction.py now normalizes every date to ISO
-    YYYY-MM-DD before it's stored — previously raw strings like
-    '10/06/2024' sorted before '15/03/2022' alphabetically, silently
-    reversing every trend."""
+    """Return chronologically sorted data points for one biomarker across all documents."""
+    target = (extraction.canonical_biomarker(biomarker_name) or biomarker_name).lower()
     entities = db.list_entities(tenant_id, entity_type="lab_value")
-    points = [
-        {"date": e["entity_date"], "value": e["value"], "unit": e["unit"], "doc_id": e["doc_id"]}
-        for e in entities
-        if e["name"] and biomarker_name.lower() in e["name"].lower() and e["entity_date"]
-    ]
-    points.sort(key=lambda p: p["date"] or "")
+
+    points = []
+    seen = set()
+    for e in entities:
+        name = (extraction.canonical_biomarker(e.get("name")) or "").lower()
+        if not name or (target != name and target not in name):
+            continue
+        if not e.get("entity_date"):
+            continue
+        try:
+            num_val = float(e["value"])
+        except (TypeError, ValueError):
+            continue
+
+        dedup_key = (e["entity_date"], num_val, (e.get("unit") or "").lower())
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        points.append({
+            "date": e["entity_date"],
+            "value": num_val,
+            "raw_value": e["value"],
+            "unit": e.get("unit") or "",
+            "doc_id": e["doc_id"],
+            "filename": e.get("filename") or "",
+            "confirmed": bool(e.get("confirmed")),
+        })
+
+    points.sort(key=lambda p: p["date"])
     return points
 
 
+def _node_label(data):
+    etype = data.get("entity_type")
+    name = data.get("name") or ""
+    val = data.get("value") or ""
+    unit = data.get("unit") or ""
+    if etype == "date":
+        return val or data.get("entity_date") or "Date"
+    if etype == "lab_value":
+        return f"{name}: {val}{unit}"
+    if etype == "medication":
+        return f"{name} {val}{unit}".strip()
+    return name or etype or "Node"
+
+
 def graph_summary(tenant_id):
+    """Return node/edge counts plus full node & edge lists for interactive UI rendering."""
     g = build_tenant_graph(tenant_id)
     by_type = {}
-    for _, data in g.nodes(data=True):
-        by_type.setdefault(data.get("entity_type", "unknown"), 0)
-        by_type[data.get("entity_type", "unknown")] += 1
+    nodes = []
+    for node_id, data in g.nodes(data=True):
+        etype = data.get("entity_type", "unknown")
+        by_type[etype] = by_type.get(etype, 0) + 1
+        nodes.append({
+            "id": node_id,
+            "type": etype,
+            "label": _node_label(data),
+            "date": data.get("entity_date") or "",
+            "confirmed": bool(data.get("confirmed")),
+            "filename": data.get("filename") or "",
+        })
+
+    edges = []
+    for src, dst, data in g.edges(data=True):
+        edges.append({
+            "source": src,
+            "target": dst,
+            "relation": data.get("relation", "RELATED_TO"),
+        })
+
     return {
         "node_count": g.number_of_nodes(),
         "edge_count": g.number_of_edges(),
         "by_type": by_type,
+        "nodes": nodes,
+        "edges": edges,
     }

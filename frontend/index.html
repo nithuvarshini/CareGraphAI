@@ -2,257 +2,1659 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>CareGraph AI</title>
+<title>CareGraph AI — Personal Health Knowledge Graph</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
   :root {
-    --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --text: #e2e8f0;
-    --muted: #94a3b8; --good: #34d399; --warn: #fbbf24; --danger: #f87171;
+    --bg: #0b1120;
+    --bg-elev: #111827;
+    --card: #162033;
+    --card-hover: #1c2940;
+    --border: #243249;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-dark: #0284c7;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --med: #a78bfa;
+    --lab: #38bdf8;
+    --cond: #fb923c;
+    --icd: #f472b6;
+    --date: #34d399;
+    --radius: 12px;
   }
+
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; font-family: -apple-system, Segoe UI, Roboto, sans-serif;
-    background: var(--bg); color: var(--text);
+    margin: 0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
   }
-  header {
-    padding: 20px 32px; border-bottom: 1px solid #334155;
-    display: flex; justify-content: space-between; align-items: center;
+
+  .hidden { display: none !important; }
+  button, input, select, textarea { font: inherit; color: var(--text); }
+
+  /* ---------------- Auth Screen ---------------- */
+  .auth-wrap {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    background: radial-gradient(circle at 20% 20%, rgba(56,189,248,0.12), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(167,139,250,0.10), transparent 45%),
+                var(--bg);
   }
-  header h1 { font-size: 20px; margin: 0; }
-  header .tag { color: var(--muted); font-size: 13px; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+  .auth-hero {
+    padding: 64px 72px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 28px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  .brand-badge {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--med));
+    display: grid; place-items: center;
+    color: #0b1120; font-weight: 800; font-size: 16px;
+  }
+  .auth-hero h1 {
+    font-size: 42px;
+    line-height: 1.15;
+    margin: 0;
+    letter-spacing: -0.03em;
+  }
+  .auth-hero p { color: var(--muted); font-size: 16px; max-width: 500px; margin: 0; }
+  .feature-list { display: grid; gap: 14px; max-width: 520px; }
+  .feature-item {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 14px 16px;
+    background: rgba(22,32,51,0.7);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .feature-dot {
+    width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; flex-shrink: 0;
+  }
+  .feature-item strong { display: block; font-size: 14px; margin-bottom: 2px; }
+  .feature-item span { font-size: 13px; color: var(--muted); }
+
+  .auth-panel {
+    display: flex; align-items: center; justify-content: center;
+    padding: 40px;
+  }
+  .auth-card {
+    width: 100%; max-width: 420px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+  }
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-bottom: 22px;
+  }
+  .tab-btn {
+    background: transparent; border: none; color: var(--muted);
+    padding: 9px 12px; border-radius: 8px; cursor: pointer;
+    font-weight: 600; font-size: 14px;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active { background: var(--accent); color: #0b1120; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+  .input, select, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 10px 16px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: var(--accent);
+    color: #0b1120;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity 0.15s ease, background 0.15s ease;
+  }
+  .btn:hover { opacity: 0.92; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-full { width: 100%; }
+  .btn-secondary {
+    background: var(--bg-elev); color: var(--text); border-color: var(--border);
+  }
+  .btn-secondary:hover { background: var(--card-hover); }
+  .btn-danger {
+    background: rgba(248,113,113,0.14); color: var(--danger); border-color: rgba(248,113,113,0.35);
+  }
+  .btn-good {
+    background: rgba(52,211,153,0.15); color: var(--good); border-color: rgba(52,211,153,0.35);
+  }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+
+  .alert {
+    padding: 10px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px;
+    border: 1px solid transparent;
+  }
+  .alert-error { background: rgba(248,113,113,0.12); color: #fecaca; border-color: rgba(248,113,113,0.35); }
+  .alert-ok { background: rgba(52,211,153,0.12); color: #bbf7d0; border-color: rgba(52,211,153,0.35); }
+
+  /* ---------------- App Shell ---------------- */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 248px 1fr;
+    min-height: 100vh;
+  }
+  .sidebar {
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .sidebar .brand { font-size: 18px; padding: 0 8px; }
+  .sidebar .brand-badge { width: 32px; height: 32px; font-size: 13px; }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .nav-btn {
+    width: 100%;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+  .nav-btn:hover { background: var(--card); color: var(--text); }
+  .nav-btn.active { background: rgba(56,189,248,0.14); color: var(--accent); font-weight: 600; }
+  .nav-left { display: flex; align-items: center; gap: 10px; }
+  .badge {
+    font-size: 11px; font-weight: 700;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(251,191,36,0.18); color: var(--warn);
+  }
+  .sidebar-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .user-chip {
+    display: flex; align-items: center; gap: 10px; padding: 6px 8px;
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--med));
+    color: #0b1120; font-weight: 700; font-size: 13px;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .user-meta { min-width: 0; }
+  .user-meta strong { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-meta span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .main-area { display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11,17,32,0.8);
+    backdrop-filter: blur(8px);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .topbar h2 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+  .topbar p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .content { padding: 26px 28px; max-width: 1220px; width: 100%; }
+
+  /* ---------------- Cards, Grid, Tables ---------------- */
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .card {
-    background: var(--card); border-radius: 12px; padding: 20px;
-    border: 1px solid #334155;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 18px;
   }
-  .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--accent); }
-  .full { grid-column: 1 / -1; }
-  input, button, select, textarea {
-    font: inherit; border-radius: 8px; border: 1px solid #334155;
-    background: #0f172a; color: var(--text); padding: 8px 10px;
+  .card-header {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    margin-bottom: 14px;
   }
-  button {
-    background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; border: none;
+  .card-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .small { font-size: 12px; }
+
+  .kpi { padding: 18px 20px; margin-bottom: 0; }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 28px 20px;
+    text-align: center;
+    background: rgba(11,17,32,0.5);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
-  button:hover { opacity: .9; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--accent);
+    background: rgba(56,189,248,0.06);
+  }
+  .dropzone strong { display: block; font-size: 15px; margin-bottom: 4px; }
+
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #334155; }
-  th { color: var(--muted); font-weight: 500; }
-  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-  .pill.done { background: rgba(52,211,153,.15); color: var(--good); }
-  .pill.processing { background: rgba(251,191,36,.15); color: var(--warn); }
-  .pill.failed { background: rgba(248,113,113,.15); color: var(--danger); }
-  #answer { font-size: 14px; line-height: 1.5; }
-  #sources { margin-top: 8px; font-size: 12px; color: var(--muted); }
-  .muted { color: var(--muted); font-size: 12px; }
-  code { background: #0f172a; padding: 2px 5px; border-radius: 4px; }
+  th, td {
+    text-align: left; padding: 10px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  }
+  .pill.done, .pill.confirmed { background: rgba(52,211,153,0.15); color: var(--good); }
+  .pill.processing, .pill.pending { background: rgba(251,191,36,0.15); color: var(--warn); }
+  .pill.failed { background: rgba(248,113,113,0.15); color: var(--danger); }
+
+  .type-pill { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; text-transform: capitalize; }
+  .type-medication { background: rgba(167,139,250,0.18); color: var(--med); }
+  .type-lab_value { background: rgba(56,189,248,0.18); color: var(--lab); }
+  .type-condition { background: rgba(251,146,60,0.18); color: var(--cond); }
+  .type-icd10 { background: rgba(244,114,182,0.18); color: var(--icd); }
+  .type-date { background: rgba(52,211,153,0.18); color: var(--date); }
+
+  .chip-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip {
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--muted);
+    font-size: 12px; font-weight: 600;
+    cursor: pointer;
+  }
+  .chip.active { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+
+  /* ---------------- Q&A ---------------- */
+  .prompt-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chat-box {
+    display: flex; flex-direction: column; gap: 14px;
+    max-height: 460px; overflow-y: auto;
+    padding: 4px 2px;
+  }
+  .msg {
+    padding: 14px 16px; border-radius: 12px;
+    border: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .msg-user { background: rgba(56,189,248,0.10); border-color: rgba(56,189,248,0.3); align-self: flex-end; max-width: 80%; }
+  .msg-bot { background: var(--bg-elev); align-self: flex-start; width: 100%; }
+  .source-card {
+    margin-top: 10px; padding: 10px 12px; border-radius: 9px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .source-card strong { color: var(--accent); }
+  .snippet { color: var(--muted); margin-top: 4px; font-style: italic; }
+
+  /* ---------------- Graph SVG ---------------- */
+  .graph-container {
+    width: 100%; height: 440px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    position: relative;
+    overflow: hidden;
+  }
+  .graph-container svg { width: 100%; height: 100%; display: block; }
+  .graph-tooltip {
+    position: absolute; pointer-events: none;
+    background: #0f172a; border: 1px solid var(--accent);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    display: none; z-index: 20; max-width: 240px;
+  }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* ---------------- SOAP Print Sheet ---------------- */
+  .soap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .soap-box {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .soap-box h4 {
+    margin: 0 0 8px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--accent);
+  }
+  .soap-box p { margin: 0; font-size: 14px; }
+
+  /* ---------------- Modal & Toast ---------------- */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(2,6,23,0.72);
+    display: grid; place-items: center;
+    z-index: 100; padding: 20px;
+  }
+  .modal {
+    width: 100%; max-width: 440px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px;
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 17px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px;
+    background: var(--card); border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px; border-radius: 10px;
+    font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    z-index: 200; max-width: 360px;
+  }
+  .toast.error { border-left-color: var(--danger); }
+  .toast.ok { border-left-color: var(--good); }
+
+  @media (max-width: 960px) {
+    .auth-wrap { grid-template-columns: 1fr; }
+    .auth-hero { padding: 36px 24px 12px; }
+    .app-shell { grid-template-columns: 1fr; }
+    .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .nav-group { flex-direction: row; flex-wrap: wrap; }
+    .nav-btn { width: auto; }
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+    .grid-2, .soap-grid { grid-template-columns: 1fr; }
+  }
+
+  @media print {
+    body { background: #fff !important; color: #0f172a !important; }
+    .sidebar, .topbar, .no-print { display: none !important; }
+    .app-shell { display: block !important; }
+    .content { padding: 0 !important; max-width: 100% !important; }
+    .card, .soap-box {
+      background: #fff !important; color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+    }
+    th, td { color: #0f172a !important; border-color: #cbd5e1 !important; }
+    .muted { color: #475569 !important; }
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>CareGraph AI</h1>
-  <span class="tag">structured intelligence from your health records</span>
-</header>
+<!-- ==================== AUTH SCREEN ==================== -->
+<div id="authScreen" class="auth-wrap">
+  <section class="auth-hero">
+    <div class="brand">
+      <div class="brand-badge">CG</div>
+      <span>CareGraph AI</span>
+    </div>
+    <h1>Turn scattered medical reports into a living health graph.</h1>
+    <p>Upload PDFs or scanned lab reports, verify extracted clinical facts, track biomarker trends over time, and generate doctor-ready SOAP summaries — privately isolated per account.</p>
 
-<main>
+    <div class="feature-list">
+      <div class="feature-item">
+        <div class="feature-dot" style="background:var(--lab)"></div>
+        <div>
+          <strong>OCR &amp; Clinical Data Extraction</strong>
+          <span>OpenCV + Tesseract OCR &amp; pdfminer extract 5 structured entity types: medications, lab values, conditions, ICD-10 codes, and dates.</span>
+        </div>
+      </div>
+      <div class="feature-item">
+        <div class="feature-dot" style="background:var(--med)"></div>
+        <div>
+          <strong>Knowledge Graph &amp; TF-IDF Q&amp;A</strong>
+          <span>NetworkX links treatments, conditions, and dates while TF-IDF retrieval cites exact source documents and tracks 12 biomarkers.</span>
+        </div>
+      </div>
+      <div class="feature-item">
+        <div class="feature-dot" style="background:var(--good)"></div>
+        <div>
+          <strong>Isolated Multi-User Storage</strong>
+          <span>Every patient account has its own private SQLite data slice with verification controls and printable SOAP summaries.</span>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <div class="card full">
-    <h2>1 · Account</h2>
-    <div class="row">
-      <input id="displayName" placeholder="Your name" value="Demo Patient">
-      <button onclick="createUser()">Create / Reset Demo Account</button>
-      <span class="muted" id="tenantInfo">No account yet.</span>
+  <section class="auth-panel">
+    <div class="auth-card">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabLogin" onclick="switchAuthTab('login')">Sign In</button>
+        <button class="tab-btn" id="tabRegister" onclick="switchAuthTab('register')">Create Account</button>
+      </div>
+
+      <div id="authAlert" class="alert alert-error hidden"></div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="field">
+          <label for="loginEmail">Email Address</label>
+          <input class="input" type="email" id="loginEmail" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input class="input" type="password" id="loginPassword" placeholder="Enter your password" required autocomplete="current-password">
+        </div>
+        <button class="btn btn-full" type="submit" id="loginSubmit">Sign In</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <div class="field">
+          <label for="regName">Full Name</label>
+          <input class="input" type="text" id="regName" placeholder="e.g. Nithu Varshini" required autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="regEmail">Email Address</label>
+          <input class="input" type="email" id="regEmail" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="regPassword">Password</label>
+          <input class="input" type="password" id="regPassword" placeholder="At least 6 characters" minlength="6" required autocomplete="new-password">
+        </div>
+        <button class="btn btn-full" type="submit" id="regSubmit">Create Account</button>
+      </form>
+
+      <p class="muted small" style="margin:18px 0 0; text-align:center;">
+        Your records are strictly isolated to your account. Switch accounts anytime using Sign Out.
+      </p>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== APP SHELL ==================== -->
+<div id="appShell" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">CG</div>
+      <span>CareGraph AI</span>
+    </div>
+
+    <nav class="nav-group">
+      <button class="nav-btn active" data-view="overview" onclick="showView('overview')">
+        <span class="nav-left">📊 Overview</span>
+      </button>
+      <button class="nav-btn" data-view="documents" onclick="showView('documents')">
+        <span class="nav-left">📄 Documents</span>
+      </button>
+      <button class="nav-btn" data-view="entities" onclick="showView('entities')">
+        <span class="nav-left">✅ Verify Entities</span>
+        <span class="badge hidden" id="pendingBadge">0</span>
+      </button>
+      <button class="nav-btn" data-view="trends" onclick="showView('trends')">
+        <span class="nav-left">📈 Biomarker Trends</span>
+      </button>
+      <button class="nav-btn" data-view="qa" onclick="showView('qa')">
+        <span class="nav-left">💬 Ask CareGraph</span>
+      </button>
+      <button class="nav-btn" data-view="graph" onclick="showView('graph')">
+        <span class="nav-left">🕸️ Knowledge Graph</span>
+      </button>
+      <button class="nav-btn" data-view="summary" onclick="showView('summary')">
+        <span class="nav-left">🩺 Doctor Summary</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <div class="avatar" id="userAvatar">U</div>
+        <div class="user-meta">
+          <strong id="userName">User</strong>
+          <span id="userEmail">email</span>
+        </div>
+      </div>
+      <button class="btn btn-secondary btn-sm btn-full" onclick="handleLogout()">Sign Out</button>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div>
+        <h2 id="viewTitle">Overview</h2>
+        <p id="viewSubtitle">Your personal clinical intelligence dashboard</p>
+      </div>
+      <div class="row no-print">
+        <button class="btn btn-secondary btn-sm" onclick="refreshAll()">Refresh Data</button>
+        <button class="btn btn-sm" onclick="showView('documents')">+ Upload Report</button>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- 1. OVERVIEW -->
+      <section id="view-overview" class="view">
+        <div class="grid-4">
+          <div class="card kpi">
+            <div class="kpi-label">Reports Uploaded</div>
+            <div class="kpi-value" id="kpiDocs">0</div>
+            <div class="kpi-sub">PDF &amp; scanned images</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Clinical Entities</div>
+            <div class="kpi-value" id="kpiEntities">0</div>
+            <div class="kpi-sub">Across 5 data types</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Verified Facts</div>
+            <div class="kpi-value" id="kpiVerified" style="color:var(--good)">0</div>
+            <div class="kpi-sub" id="kpiPendingSub">0 pending review</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">Graph Connections</div>
+            <div class="kpi-value" id="kpiEdges" style="color:var(--accent)">0</div>
+            <div class="kpi-sub" id="kpiNodesSub">0 graph nodes</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Quick Upload</h3>
+              <span class="muted small">PDF, JPG, PNG</span>
+            </div>
+            <div class="dropzone" id="quickDropzone" onclick="document.getElementById('quickFileInput').click()">
+              <strong>Drop a medical report here or click to browse</strong>
+              <span class="muted small">Extracts medications, lab values, conditions, ICD-10 codes &amp; dates</span>
+            </div>
+            <input type="file" id="quickFileInput" accept=".pdf,.jpg,.jpeg,.png" class="hidden" onchange="uploadSelectedFile(this.files[0], 'quickUploadStatus')">
+            <div id="quickUploadStatus" class="muted small" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Quick Question</h3>
+              <span class="muted small">Graph + TF-IDF search</span>
+            </div>
+            <div class="row">
+              <input class="input" id="quickQueryInput" placeholder='e.g. "How has my HbA1c changed?"' style="flex:1" onkeydown="if(event.key==='Enter') quickAsk()">
+              <button class="btn" onclick="quickAsk()">Ask</button>
+            </div>
+            <div id="quickAnswer" class="muted" style="margin-top:12px;">
+              Ask about any of your 12 tracked biomarkers, medications, or diagnoses.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Recent Documents</h3>
+            <button class="btn btn-secondary btn-sm" onclick="showView('documents')">View All</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Filename</th><th>Type</th><th>Entities</th><th>Status</th><th>Uploaded</th></tr></thead>
+              <tbody id="overviewDocsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. DOCUMENTS -->
+      <section id="view-documents" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Upload Medical Report</h3>
+            <span class="muted small">Max 20 MB · PDF, JPG, JPEG, PNG</span>
+          </div>
+          <div class="dropzone" id="mainDropzone" onclick="document.getElementById('fileInput').click()">
+            <strong>Click to choose a file or drag &amp; drop it here</strong>
+            <span class="muted small">Scanned images are enhanced with OpenCV and read with Tesseract OCR</span>
+          </div>
+          <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png" class="hidden" onchange="handleChosenFile(this)">
+          <div class="row" style="margin-top:14px;">
+            <div style="flex:1; min-width:200px;">
+              <label class="muted small" for="docDateOverride" style="display:block; margin-bottom:4px;">Optional report date override (if missing inside file)</label>
+              <input class="input" type="date" id="docDateOverride">
+            </div>
+            <div style="padding-top:19px;">
+              <button class="btn" id="uploadBtn" onclick="uploadFromDocuments()">Upload &amp; Process</button>
+            </div>
+          </div>
+          <div id="uploadStatus" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Your Uploaded Reports</h3>
+            <span class="muted small" id="docCountLabel">0 documents</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Filename</th><th>Type</th><th>Status</th><th>Entities</th><th>Uploaded</th><th></th></tr></thead>
+              <tbody id="docTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. VERIFY ENTITIES -->
+      <section id="view-entities" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Extracted Clinical Data Verification</h3>
+              <span class="muted small">Confirm, edit, or delete extracted values before sharing with a doctor.</span>
+            </div>
+            <span class="muted small" id="entityStatsLabel">0 total</span>
+          </div>
+
+          <div class="chip-bar" id="entityFilterBar">
+            <button class="chip active" data-type="" onclick="setEntityFilter('')">All</button>
+            <button class="chip" data-type="medication" onclick="setEntityFilter('medication')">Medications</button>
+            <button class="chip" data-type="lab_value" onclick="setEntityFilter('lab_value')">Lab Values</button>
+            <button class="chip" data-type="condition" onclick="setEntityFilter('condition')">Conditions</button>
+            <button class="chip" data-type="icd10" onclick="setEntityFilter('icd10')">ICD-10</button>
+            <button class="chip" data-type="date" onclick="setEntityFilter('date')">Dates</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Date</th><th>Source</th><th>Conf.</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="entityTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. BIOMARKER TRENDS -->
+      <section id="view-trends" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Temporal Biomarker Tracking (12 Biomarkers)</h3>
+              <span class="muted small">Automatically plots chronological line charts when 2+ dated readings exist.</span>
+            </div>
+            <div class="row">
+              <select id="biomarkerSelect" style="width:190px;" onchange="loadTrend()"></select>
+              <button class="btn btn-sm" onclick="loadTrend()">Update Chart</button>
+            </div>
+          </div>
+
+          <div class="grid-4" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 16px;">
+            <div class="soap-box">
+              <h4>Recorded Readings</h4>
+              <div class="kpi-value" id="trendCount" style="font-size:24px;">0</div>
+            </div>
+            <div class="soap-box">
+              <h4>Latest Value</h4>
+              <div class="kpi-value" id="trendLatest" style="font-size:24px;">—</div>
+            </div>
+            <div class="soap-box">
+              <h4>Change (First → Latest)</h4>
+              <div class="kpi-value" id="trendDelta" style="font-size:24px;">—</div>
+            </div>
+          </div>
+
+          <div id="trendMessage" class="muted small" style="margin-bottom:10px;"></div>
+          <div style="height:280px; position:relative;">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Chronological Readings</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Value</th><th>Source Document</th><th>Verified</th></tr></thead>
+              <tbody id="trendTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ASK CAREGRAPH (RAG Q&A) -->
+      <section id="view-qa" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Source-Cited Health Q&amp;A</h3>
+              <span class="muted small">Powered by NetworkX graph trend lookup + TF-IDF cosine retrieval</span>
+            </div>
+          </div>
+
+          <div class="chat-box" id="chatHistory">
+            <div class="msg msg-bot muted">
+              Ask me about your medications, diagnosed conditions, ICD-10 codes, latest lab results, or how any of your 12 biomarkers changed over time. Every answer cites its source document.
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:14px;">
+            <input class="input" id="queryInput" style="flex:1;" placeholder='Ask a question, e.g. "How has my HbA1c changed?"' onkeydown="if(event.key==='Enter') askQuery()">
+            <button class="btn" onclick="askQuery()">Ask</button>
+          </div>
+
+          <div class="prompt-chips">
+            <button class="chip" onclick="usePrompt('How has my HbA1c changed?')">How has my HbA1c changed?</button>
+            <button class="chip" onclick="usePrompt('What medications am I taking?')">What medications am I taking?</button>
+            <button class="chip" onclick="usePrompt('What conditions or ICD-10 codes were found?')">Conditions &amp; ICD-10 codes</button>
+            <button class="chip" onclick="usePrompt('Show my latest lab results')">Latest lab results</button>
+          </div>
+        </div>
+
+        <div class="card hidden" id="qaTrendCard">
+          <h3 class="card-title" id="qaTrendTitle" style="margin-bottom:10px;">Detected Biomarker Trend</h3>
+          <div style="height:220px; position:relative;">
+            <canvas id="qaTrendChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. KNOWLEDGE GRAPH -->
+      <section id="view-graph" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Patient Knowledge Graph (NetworkX)</h3>
+              <span class="muted small" id="graphStatsText">0 nodes · 0 edges</span>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadGraph()">Refresh Graph</button>
+          </div>
+
+          <div class="legend" style="margin-bottom:12px;">
+            <span><i style="background:var(--med)"></i>Medication</span>
+            <span><i style="background:var(--lab)"></i>Lab Value</span>
+            <span><i style="background:var(--cond)"></i>Condition</span>
+            <span><i style="background:var(--icd)"></i>ICD-10</span>
+            <span><i style="background:var(--date)"></i>Date</span>
+            <span style="margin-left:auto;">Edges: <code>TREATS</code> · <code>MEASURED_ON</code> · <code>CODED_AS</code></span>
+          </div>
+
+          <div class="graph-container" id="graphContainer">
+            <svg id="graphSvg"></svg>
+            <div class="graph-tooltip" id="graphTooltip"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Node Breakdown</h3>
+          <div id="graphBreakdown" class="row"></div>
+        </div>
+      </section>
+
+      <!-- 7. DOCTOR SUMMARY (SOAP) -->
+      <section id="view-summary" class="view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Doctor-Ready Consult Summary (SOAP)</h3>
+              <span class="muted small" id="soapPatientMeta">Prepared for clinical review</span>
+            </div>
+            <div class="row no-print">
+              <button class="btn btn-secondary btn-sm" onclick="loadSummary()">Regenerate</button>
+              <button class="btn btn-sm" onclick="window.print()">Print / Save PDF</button>
+            </div>
+          </div>
+
+          <div class="soap-grid">
+            <div class="soap-box">
+              <h4>S · Subjective</h4>
+              <p id="soapS">—</p>
+            </div>
+            <div class="soap-box">
+              <h4>O · Objective (Lab Summary)</h4>
+              <p id="soapO">—</p>
+            </div>
+            <div class="soap-box">
+              <h4>A · Assessment (Conditions &amp; ICD-10)</h4>
+              <p id="soapA">—</p>
+            </div>
+            <div class="soap-box">
+              <h4>P · Plan (Recorded Medications)</h4>
+              <p id="soapP">—</p>
+            </div>
+          </div>
+
+          <div style="margin-top:18px;">
+            <h4 class="muted small" style="text-transform:uppercase; letter-spacing:0.05em; margin:0 0 8px;">Deduplicated Lab Readings</h4>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Biomarker</th><th>Value</th><th>Date</th><th>Status</th></tr></thead>
+                <tbody id="soapLabsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="margin-top:16px;" class="muted small" id="soapSources"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ==================== EDIT / CONFIRM ENTITY MODAL ==================== -->
+<div id="editModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEditModal()">
+  <div class="modal">
+    <h3>Verify &amp; Edit Entity</h3>
+    <input type="hidden" id="editEntityId">
+    <div class="field">
+      <label for="editName">Name</label>
+      <input class="input" id="editName">
+    </div>
+    <div class="grid-2" style="gap:10px;">
+      <div class="field">
+        <label for="editValue">Value</label>
+        <input class="input" id="editValue">
+      </div>
+      <div class="field">
+        <label for="editUnit">Unit</label>
+        <input class="input" id="editUnit">
+      </div>
+    </div>
+    <div class="field">
+      <label for="editDate">Date (YYYY-MM-DD)</label>
+      <input class="input" type="date" id="editDate">
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:16px;">
+      <button class="btn btn-secondary btn-sm" onclick="closeEditModal()">Cancel</button>
+      <button class="btn btn-good btn-sm" onclick="saveEntityEdit()">Save &amp; Confirm</button>
     </div>
   </div>
+</div>
 
-  <div class="card">
-    <h2>2 · Upload a Report (FR-1)</h2>
-    <div class="row">
-      <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png">
-      <button onclick="uploadDoc()">Upload &amp; Process</button>
-    </div>
-    <p class="muted">PDF, JPG, or PNG. Processed synchronously in this MVP (queued via Celery/Redis in production).</p>
-    <div id="uploadStatus" class="muted"></div>
-  </div>
-
-  <div class="card">
-    <h2>Documents</h2>
-    <table id="docTable"><thead><tr><th>File</th><th>Status</th><th>Time</th></tr></thead><tbody></tbody></table>
-  </div>
-
-  <div class="card full">
-    <h2>3 · Entity Verification (FR-2)</h2>
-    <p class="muted">Confirm or correct extracted values before they're committed as fact.</p>
-    <table id="entityTable">
-      <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Date</th><th>Status</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </div>
-
-  <div class="card full">
-    <h2>4 · Temporal Trend (FR-4)</h2>
-    <div class="row">
-      <select id="biomarkerSelect">
-        <option>HbA1c</option><option>Glucose</option><option>LDL</option>
-        <option>Cholesterol</option><option>TSH</option><option>Vitamin D</option>
-      </select>
-      <button onclick="loadTrend()">Show Trend</button>
-    </div>
-    <canvas id="trendChart" height="90"></canvas>
-  </div>
-
-  <div class="card full">
-    <h2>5 · Ask CareGraph (RAG Q&amp;A)</h2>
-    <div class="row">
-      <input id="queryInput" style="flex:1" placeholder='e.g. "How has my HbA1c changed?"'>
-      <button onclick="askQuery()">Ask</button>
-    </div>
-    <div id="answer"></div>
-    <div id="sources"></div>
-  </div>
-
-  <div class="card">
-    <h2>Consult Summary (SOAP)</h2>
-    <button onclick="loadSummary()">Generate</button>
-    <div id="summary" style="margin-top:10px; font-size:13px;"></div>
-  </div>
-
-  <div class="card">
-    <h2>Knowledge Graph Snapshot</h2>
-    <button onclick="loadGraphSummary()">Refresh</button>
-    <div id="graphSummary" style="margin-top:10px; font-size:13px;"></div>
-  </div>
-
-</main>
+<div id="toast" class="toast hidden"></div>
 
 <script>
-let API_KEY = localStorage.getItem("cg_api_key") || null;
-let TENANT_NAME = localStorage.getItem("cg_tenant_name") || null;
-const BASE = "";
+// ==================== State & Constants ====================
+const TOKEN_KEY = "cg_session_token";
+let TOKEN = localStorage.getItem(TOKEN_KEY) || null;
+let CURRENT_USER = null;
+let BIOMARKERS = [
+  "HbA1c","Glucose","LDL","HDL","Cholesterol","TSH",
+  "Creatinine","Vitamin D","Hemoglobin","WBC","Platelets","Triglycerides"
+];
+let ENTITY_FILTER = "";
+let ALL_ENTITIES = [];
+let PENDING_FILE = null;
+let trendChartInstance = null;
+let qaTrendChartInstance = null;
 
-function headers(json=false) {
+const VIEW_META = {
+  overview:  ["Overview", "Your personal clinical intelligence dashboard"],
+  documents: ["Documents", "Upload PDFs or scanned images for OCR & entity extraction"],
+  entities:  ["Verify Entities", "Review, edit, and confirm extracted clinical data"],
+  trends:    ["Biomarker Trends", "Track all 12 biomarkers chronologically over time"],
+  qa:        ["Ask CareGraph", "Ask questions grounded in your graph and source documents"],
+  graph:     ["Knowledge Graph", "Explore connections between medications, labs, conditions, and dates"],
+  summary:   ["Doctor Summary", "Printable SOAP-format clinical summary"],
+};
+
+const NODE_COLORS = {
+  medication: "#a78bfa",
+  lab_value: "#38bdf8",
+  condition: "#fb923c",
+  icd10: "#f472b6",
+  date: "#34d399",
+};
+
+// ==================== Helpers ====================
+function esc(val) {
+  return String(val ?? "").replace(/[&<>"']/g, m => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[m]));
+}
+
+function showToast(msg, kind="") {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = `toast ${kind}`;
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3600);
+}
+
+function authHeaders(isJson=false) {
   const h = {};
-  if (API_KEY) h["X-API-Key"] = API_KEY;
-  if (json) h["Content-Type"] = "application/json";
+  if (TOKEN) h["Authorization"] = `Bearer ${TOKEN}`;
+  if (isJson) h["Content-Type"] = "application/json";
   return h;
 }
 
-function refreshTenantInfo() {
-  document.getElementById("tenantInfo").textContent = API_KEY
-    ? `Signed in as ${TENANT_NAME} (key: ${API_KEY.slice(0,8)}…)`
-    : "No account yet.";
+async function apiFetch(url, options={}) {
+  const res = await fetch(url, options);
+  if (res.status === 401 && TOKEN) {
+    // Session expired or invalidated
+    clearSession();
+    showAuthScreen("Your session expired. Please sign in again.");
+    throw new Error("Session expired");
+  }
+  return res;
 }
 
-async function createUser() {
-  const display_name = document.getElementById("displayName").value || "Demo Patient";
-  const res = await fetch(BASE + "/api/users", {
-    method: "POST", headers: headers(true), body: JSON.stringify({display_name})
+function fmtTime(ts) {
+  if (!ts) return "—";
+  return new Date(ts * 1000).toLocaleString(undefined, {
+    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
   });
-  const data = await res.json();
-  API_KEY = data.api_key; TENANT_NAME = data.display_name;
-  localStorage.setItem("cg_api_key", API_KEY);
-  localStorage.setItem("cg_tenant_name", TENANT_NAME);
-  refreshTenantInfo();
-  loadDocs(); loadEntities();
 }
 
-async function uploadDoc() {
-  if (!API_KEY) { alert("Create an account first."); return; }
-  const file = document.getElementById("fileInput").files[0];
-  if (!file) { alert("Choose a file first."); return; }
-  const fd = new FormData(); fd.append("file", file);
-  document.getElementById("uploadStatus").textContent = "Processing…";
-  const res = await fetch(BASE + "/api/documents", { method: "POST", headers: headers(false), body: fd });
-  const data = await res.json();
-  document.getElementById("uploadStatus").textContent = res.ok
-    ? `Done in ${data.processing_seconds}s — ${data.entities_found} entities found.`
-    : `Error: ${data.error}`;
-  loadDocs(); loadEntities();
+function setAuthAlert(msg, ok=false) {
+  const el = document.getElementById("authAlert");
+  if (!msg) { el.classList.add("hidden"); return; }
+  el.textContent = msg;
+  el.className = ok ? "alert alert-ok" : "alert alert-error";
+}
+
+function switchAuthTab(tab) {
+  setAuthAlert("");
+  document.getElementById("tabLogin").classList.toggle("active", tab === "login");
+  document.getElementById("tabRegister").classList.toggle("active", tab === "register");
+  document.getElementById("loginForm").classList.toggle("hidden", tab !== "login");
+  document.getElementById("registerForm").classList.toggle("hidden", tab !== "register");
+}
+
+function showAuthScreen(message="") {
+  document.getElementById("appShell").classList.add("hidden");
+  document.getElementById("authScreen").classList.remove("hidden");
+  if (message) setAuthAlert(message);
+}
+
+function showAppShell() {
+  document.getElementById("authScreen").classList.add("hidden");
+  document.getElementById("appShell").classList.remove("hidden");
+  document.getElementById("userName").textContent = CURRENT_USER.display_name;
+  document.getElementById("userEmail").textContent = CURRENT_USER.email || "API Account";
+  const initials = (CURRENT_USER.display_name || "U").split(" ").map(p => p[0]).join("").slice(0,2).toUpperCase();
+  document.getElementById("userAvatar").textContent = initials;
+  document.getElementById("soapPatientMeta").textContent =
+    `Patient: ${CURRENT_USER.display_name}${CURRENT_USER.email ? " (" + CURRENT_USER.email + ")" : ""}`;
+}
+
+function clearSession() {
+  TOKEN = null;
+  CURRENT_USER = null;
+  ALL_ENTITIES = [];
+  PENDING_FILE = null;
+  localStorage.removeItem(TOKEN_KEY);
+  document.getElementById("chatHistory").innerHTML =
+    `<div class="msg msg-bot muted">Ask me about your medications, diagnosed conditions, ICD-10 codes, latest lab results, or how any of your 12 biomarkers changed over time. Every answer cites its source document.</div>`;
+  document.getElementById("qaTrendCard").classList.add("hidden");
+  document.getElementById("quickAnswer").textContent =
+    "Ask about any of your 12 tracked biomarkers, medications, or diagnoses.";
+}
+
+// ==================== Auth Actions ====================
+async function handleLogin(e) {
+  e.preventDefault();
+  setAuthAlert("");
+  const email = document.getElementById("loginEmail").value.trim();
+  const password = document.getElementById("loginPassword").value;
+  const btn = document.getElementById("loginSubmit");
+  btn.disabled = true; btn.textContent = "Signing in…";
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) { setAuthAlert(data.error || "Sign in failed."); return; }
+    TOKEN = data.token;
+    CURRENT_USER = data.user;
+    localStorage.setItem(TOKEN_KEY, TOKEN);
+    document.getElementById("loginPassword").value = "";
+    showAppShell();
+    showView("overview");
+    await refreshAll();
+    showToast(`Welcome back, ${CURRENT_USER.display_name}!`, "ok");
+  } catch (err) {
+    setAuthAlert("Could not reach server. Make sure Flask is running.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Sign In";
+  }
+}
+
+async function handleRegister(e) {
+  e.preventDefault();
+  setAuthAlert("");
+  const display_name = document.getElementById("regName").value.trim();
+  const email = document.getElementById("regEmail").value.trim();
+  const password = document.getElementById("regPassword").value;
+  const btn = document.getElementById("regSubmit");
+  btn.disabled = true; btn.textContent = "Creating account…";
+  try {
+    const res = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_name, email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) { setAuthAlert(data.error || "Could not create account."); return; }
+    TOKEN = data.token;
+    CURRENT_USER = data.user;
+    localStorage.setItem(TOKEN_KEY, TOKEN);
+    document.getElementById("regPassword").value = "";
+    showAppShell();
+    showView("overview");
+    await refreshAll();
+    showToast("Account created! Upload your first medical report.", "ok");
+  } catch (err) {
+    setAuthAlert("Could not reach server. Make sure Flask is running.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Create Account";
+  }
+}
+
+async function handleLogout() {
+  try {
+    await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() });
+  } catch (_) {}
+  clearSession();
+  switchAuthTab("login");
+  showAuthScreen();
+  showToast("Signed out successfully.");
+}
+
+// ==================== Navigation ====================
+function showView(view) {
+  document.querySelectorAll(".view").forEach(v => v.classList.add("hidden"));
+  document.getElementById(`view-${view}`).classList.remove("hidden");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  const [title, sub] = VIEW_META[view] || ["CareGraph AI", ""];
+  document.getElementById("viewTitle").textContent = title;
+  document.getElementById("viewSubtitle").textContent = sub;
+
+  if (view === "trends") loadTrend();
+  if (view === "graph") loadGraph();
+  if (view === "summary") loadSummary();
+}
+
+// ==================== Data Loaders ====================
+async function loadBiomarkers() {
+  try {
+    const res = await fetch("/api/biomarkers");
+    const data = await res.json();
+    if (data.biomarkers && data.biomarkers.length) BIOMARKERS = data.biomarkers;
+  } catch (_) {}
+  const sel = document.getElementById("biomarkerSelect");
+  const cur = sel.value;
+  sel.innerHTML = BIOMARKERS.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  if (cur && BIOMARKERS.includes(cur)) sel.value = cur;
+}
+
+async function refreshAll() {
+  if (!TOKEN) return;
+  await Promise.all([loadDocs(), loadEntities(), loadGraph()]);
 }
 
 async function loadDocs() {
-  if (!API_KEY) return;
-  const res = await fetch(BASE + "/api/documents", { headers: headers() });
+  const res = await apiFetch("/api/documents", { headers: authHeaders() });
   const docs = await res.json();
-  const tbody = document.querySelector("#docTable tbody");
-  tbody.innerHTML = docs.map(d => `<tr>
-    <td>${d.filename}</td>
-    <td><span class="pill ${d.status}">${d.status}</span></td>
-    <td>${new Date(d.uploaded_at*1000).toLocaleTimeString()}</td>
-  </tr>`).join("") || `<tr><td colspan="3" class="muted">No documents yet.</td></tr>`;
+  document.getElementById("kpiDocs").textContent = docs.length;
+  document.getElementById("docCountLabel").textContent = `${docs.length} document${docs.length === 1 ? "" : "s"}`;
+
+  const emptyRow = `<tr><td colspan="6" class="muted" style="text-align:center; padding:22px;">No documents uploaded yet. Upload a PDF or scanned lab report above.</td></tr>`;
+  document.getElementById("docTableBody").innerHTML = docs.map(d => `
+    <tr>
+      <td><strong>${esc(d.filename)}</strong>${d.error_msg ? `<div class="small" style="color:var(--danger); margin-top:2px;">${esc(d.error_msg)}</div>` : ""}</td>
+      <td><span class="type-pill type-lab_value">${esc(d.doc_type)}</span></td>
+      <td><span class="pill ${esc(d.status)}">${esc(d.status)}</span></td>
+      <td>${d.entity_count ?? 0}</td>
+      <td class="muted">${fmtTime(d.uploaded_at)}</td>
+      <td style="text-align:right;">
+        <button class="btn btn-danger btn-sm" onclick="deleteDoc('${esc(d.doc_id)}')">Delete</button>
+      </td>
+    </tr>
+  `).join("") || emptyRow;
+
+  document.getElementById("overviewDocsBody").innerHTML = docs.slice(0, 5).map(d => `
+    <tr>
+      <td><strong>${esc(d.filename)}</strong></td>
+      <td>${esc(d.doc_type).toUpperCase()}</td>
+      <td>${d.entity_count ?? 0}</td>
+      <td><span class="pill ${esc(d.status)}">${esc(d.status)}</span></td>
+      <td class="muted">${fmtTime(d.uploaded_at)}</td>
+    </tr>
+  `).join("") || `<tr><td colspan="5" class="muted" style="text-align:center; padding:18px;">No reports uploaded yet.</td></tr>`;
+}
+
+async function deleteDoc(docId) {
+  if (!confirm("Delete this document and all extracted entities linked to it?")) return;
+  const res = await apiFetch(`/api/documents/${encodeURIComponent(docId)}`, {
+    method: "DELETE", headers: authHeaders()
+  });
+  if (res.ok) {
+    showToast("Document deleted.", "ok");
+    await refreshAll();
+  } else {
+    showToast("Failed to delete document.", "error");
+  }
 }
 
 async function loadEntities() {
-  if (!API_KEY) return;
-  const res = await fetch(BASE + "/api/entities", { headers: headers() });
-  const rows = await res.json();
-  const tbody = document.querySelector("#entityTable tbody");
-  tbody.innerHTML = rows.map(e => `<tr>
-    <td>${e.entity_type}</td><td>${e.name||""}</td>
-    <td>${e.value||""}${e.unit||""}</td><td>${e.entity_date||""}</td>
-    <td>${e.confirmed ? "✅ confirmed" : "⏳ pending"}</td>
-    <td>${e.confirmed ? "" : `<button onclick="confirmEntity('${e.entity_id}')">Confirm</button>`}</td>
-  </tr>`).join("") || `<tr><td colspan="6" class="muted">No entities yet — upload a document.</td></tr>`;
+  const res = await apiFetch("/api/entities", { headers: authHeaders() });
+  ALL_ENTITIES = await res.json();
+
+  const total = ALL_ENTITIES.length;
+  const verified = ALL_ENTITIES.filter(e => e.confirmed).length;
+  const pending = total - verified;
+
+  document.getElementById("kpiEntities").textContent = total;
+  document.getElementById("kpiVerified").textContent = verified;
+  document.getElementById("kpiPendingSub").textContent = `${pending} pending review`;
+
+  const badge = document.getElementById("pendingBadge");
+  if (pending > 0) { badge.textContent = pending; badge.classList.remove("hidden"); }
+  else { badge.classList.add("hidden"); }
+
+  renderEntityTable();
 }
 
-async function confirmEntity(id) {
-  await fetch(BASE + `/api/entities/${id}/confirm`, { method: "POST", headers: headers(true), body: "{}" });
-  loadEntities();
+function setEntityFilter(type) {
+  ENTITY_FILTER = type;
+  document.querySelectorAll("#entityFilterBar .chip").forEach(c =>
+    c.classList.toggle("active", c.dataset.type === type)
+  );
+  renderEntityTable();
 }
 
-let chart;
-async function loadTrend() {
-  if (!API_KEY) { alert("Create an account first."); return; }
-  const biomarker = document.getElementById("biomarkerSelect").value;
-  const res = await fetch(BASE + `/api/trend/${encodeURIComponent(biomarker)}`, { headers: headers() });
-  const data = await res.json();
-  const ctx = document.getElementById("trendChart");
-  if (chart) chart.destroy();
-  chart = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels: data.points.map(p => p.date),
-      datasets: [{ label: biomarker, data: data.points.map(p => p.value), borderColor: "#38bdf8", tension: .3 }]
-    },
-    options: { plugins: { legend: { labels: { color: "#e2e8f0" } } },
-      scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+function renderEntityTable() {
+  const rows = ENTITY_FILTER
+    ? ALL_ENTITIES.filter(e => e.entity_type === ENTITY_FILTER)
+    : ALL_ENTITIES;
+
+  document.getElementById("entityStatsLabel").textContent =
+    `${rows.length} shown · ${ALL_ENTITIES.filter(e => e.confirmed).length} verified`;
+
+  document.getElementById("entityTableBody").innerHTML = rows.map(e => {
+    const valStr = e.value ? `${esc(e.value)}${esc(e.unit || "")}` : "—";
+    const confPct = Math.round((e.confidence || 0) * 100);
+    return `
+      <tr>
+        <td><span class="type-pill type-${esc(e.entity_type)}">${esc(e.entity_type.replace("_"," "))}</span></td>
+        <td><strong>${esc(e.name || "")}</strong></td>
+        <td>${valStr}</td>
+        <td class="muted">${esc(e.entity_date || "—")}</td>
+        <td class="muted small">${esc(e.filename || "—")}</td>
+        <td class="muted small">${confPct}%</td>
+        <td><span class="pill ${e.confirmed ? "confirmed" : "pending"}">${e.confirmed ? "Verified" : "Pending"}</span></td>
+        <td>
+          <div class="row" style="gap:6px; flex-wrap:nowrap;">
+            ${e.confirmed ? "" : `<button class="btn btn-good btn-sm" onclick="quickConfirm('${esc(e.entity_id)}')">Confirm</button>`}
+            <button class="btn btn-secondary btn-sm" onclick="openEditModal('${esc(e.entity_id)}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteEntity('${esc(e.entity_id)}')">✕</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="8" class="muted" style="text-align:center; padding:22px;">No matching clinical entities yet.</td></tr>`;
+}
+
+async function quickConfirm(id) {
+  const res = await apiFetch(`/api/entities/${encodeURIComponent(id)}/confirm`, {
+    method: "POST", headers: authHeaders(true), body: "{}"
+  });
+  if (res.ok) {
+    showToast("Entity verified.", "ok");
+    await loadEntities();
+  }
+}
+
+function openEditModal(id) {
+  const ent = ALL_ENTITIES.find(e => e.entity_id === id);
+  if (!ent) return;
+  document.getElementById("editEntityId").value = id;
+  document.getElementById("editName").value = ent.name || "";
+  document.getElementById("editValue").value = ent.value || "";
+  document.getElementById("editUnit").value = ent.unit || "";
+  document.getElementById("editDate").value = ent.entity_date || "";
+  document.getElementById("editModal").classList.remove("hidden");
+}
+
+function closeEditModal() {
+  document.getElementById("editModal").classList.add("hidden");
+}
+
+async function saveEntityEdit() {
+  const id = document.getElementById("editEntityId").value;
+  const body = {
+    corrected_name: document.getElementById("editName").value.trim(),
+    corrected_value: document.getElementById("editValue").value.trim(),
+    corrected_unit: document.getElementById("editUnit").value.trim(),
+    corrected_date: document.getElementById("editDate").value.trim(),
+  };
+  const res = await apiFetch(`/api/entities/${encodeURIComponent(id)}/confirm`, {
+    method: "POST", headers: authHeaders(true), body: JSON.stringify(body)
+  });
+  if (res.ok) {
+    closeEditModal();
+    showToast("Entity updated and verified.", "ok");
+    await refreshAll();
+  } else {
+    showToast("Could not update entity.", "error");
+  }
+}
+
+async function deleteEntity(id) {
+  const res = await apiFetch(`/api/entities/${encodeURIComponent(id)}`, {
+    method: "DELETE", headers: authHeaders()
+  });
+  if (res.ok) {
+    showToast("Entity removed.");
+    await refreshAll();
+  }
+}
+
+// ==================== Uploads ====================
+function handleChosenFile(input) {
+  PENDING_FILE = input.files[0] || null;
+  if (PENDING_FILE) {
+    document.getElementById("uploadStatus").innerHTML =
+      `<div class="alert alert-ok" style="margin:0;">Ready to upload: <strong>${esc(PENDING_FILE.name)}</strong> (${(PENDING_FILE.size/1024).toFixed(1)} KB)</div>`;
+  }
+}
+
+async function uploadFromDocuments() {
+  if (!PENDING_FILE) {
+    showToast("Please choose a PDF, JPG, or PNG file first.", "error");
+    return;
+  }
+  const dateOverride = document.getElementById("docDateOverride").value;
+  await uploadSelectedFile(PENDING_FILE, "uploadStatus", dateOverride);
+  PENDING_FILE = null;
+  document.getElementById("fileInput").value = "";
+}
+
+async function uploadSelectedFile(file, statusElId, dateOverride="") {
+  if (!file) return;
+  const statusEl = document.getElementById(statusElId);
+  statusEl.innerHTML = `<div class="muted">Processing <strong>${esc(file.name)}</strong> (OCR &amp; clinical entity extraction)…</div>`;
+
+  const fd = new FormData();
+  fd.append("file", file);
+  if (dateOverride) fd.append("doc_date", dateOverride);
+
+  try {
+    const res = await apiFetch("/api/documents", {
+      method: "POST", headers: authHeaders(false), body: fd
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.innerHTML = `<div class="alert alert-error" style="margin:0;">${esc(data.error || "Upload failed.")}</div>`;
+      showToast(data.error || "Upload failed.", "error");
+    } else {
+      statusEl.innerHTML = `<div class="alert alert-ok" style="margin:0;">Parsed <strong>${esc(data.filename)}</strong> in ${data.processing_seconds}s — extracted <strong>${data.entities_found}</strong> clinical entities.</div>`;
+      showToast(`Extracted ${data.entities_found} entities from ${data.filename}!`, "ok");
+    }
+    await refreshAll();
+  } catch (err) {
+    statusEl.innerHTML = `<div class="alert alert-error" style="margin:0;">Upload error: ${esc(err.message)}</div>`;
+  }
+}
+
+function wireDropzone(id, cb) {
+  const el = document.getElementById(id);
+  ["dragenter","dragover"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.add("drag"); }));
+  ["dragleave","drop"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.remove("drag"); }));
+  el.addEventListener("drop", e => {
+    const file = e.dataTransfer.files[0];
+    if (file) cb(file);
   });
 }
 
-async function askQuery() {
-  if (!API_KEY) { alert("Create an account first."); return; }
-  const q = document.getElementById("queryInput").value;
-  if (!q) return;
-  const res = await fetch(BASE + "/api/query", { method: "POST", headers: headers(true), body: JSON.stringify({query: q}) });
+// ==================== Trends ====================
+async function loadTrend() {
+  const biomarker = document.getElementById("biomarkerSelect").value || "HbA1c";
+  const res = await apiFetch(`/api/trend/${encodeURIComponent(biomarker)}`, { headers: authHeaders() });
   const data = await res.json();
-  document.getElementById("answer").textContent = data.answer;
-  document.getElementById("sources").innerHTML = data.sources.length
-    ? "Sources: " + data.sources.map(s => `<code>${s.filename}</code>`).join(", ")
-    : "";
+  const pts = data.points || [];
+
+  document.getElementById("trendCount").textContent = pts.length;
+  document.getElementById("trendLatest").textContent = data.latest
+    ? `${data.latest.raw_value}${data.latest.unit}` : "—";
+  document.getElementById("trendDelta").textContent = data.delta !== null
+    ? `${data.delta > 0 ? "+" : ""}${data.delta}${data.latest?.unit || ""}` : "—";
+
+  const msgEl = document.getElementById("trendMessage");
+  if (pts.length === 0) {
+    msgEl.textContent = `No dated readings for ${biomarker} yet. Upload a lab report containing ${biomarker} and a date.`;
+  } else if (pts.length === 1) {
+    msgEl.textContent = `1 reading found. Upload a second report from another date to plot a trend line.`;
+  } else {
+    msgEl.textContent = `Showing ${pts.length} chronological readings for ${biomarker}.`;
+  }
+
+  document.getElementById("trendTableBody").innerHTML = pts.map(p => `
+    <tr>
+      <td>${esc(p.date)}</td>
+      <td><strong>${esc(p.raw_value)}${esc(p.unit)}</strong></td>
+      <td class="muted">${esc(p.filename || p.doc_id)}</td>
+      <td><span class="pill ${p.confirmed ? "confirmed" : "pending"}">${p.confirmed ? "Verified" : "Pending"}</span></td>
+    </tr>
+  `).join("") || `<tr><td colspan="4" class="muted" style="text-align:center; padding:18px;">No readings recorded for ${esc(biomarker)}.</td></tr>`;
+
+  const ctx = document.getElementById("trendChart");
+  if (trendChartInstance) trendChartInstance.destroy();
+  if (typeof Chart === "undefined") {
+    msgEl.textContent += " (Chart.js unavailable offline — see table below.)";
+    return;
+  }
+  trendChartInstance = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: pts.map(p => p.date),
+      datasets: [{
+        label: `${biomarker}${pts[0]?.unit ? " (" + pts[0].unit + ")" : ""}`,
+        data: pts.map(p => p.value),
+        borderColor: "#38bdf8",
+        backgroundColor: "rgba(56,189,248,0.14)",
+        fill: true,
+        tension: 0.3,
+        pointRadius: 5,
+        pointBackgroundColor: "#38bdf8",
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#e2e8f0" } } },
+      scales: {
+        x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+        y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } }
+      }
+    }
+  });
 }
 
+// ==================== RAG Q&A ====================
+function usePrompt(text) {
+  document.getElementById("queryInput").value = text;
+  askQuery();
+}
+
+async function quickAsk() {
+  const q = document.getElementById("quickQueryInput").value.trim();
+  if (!q) return;
+  document.getElementById("quickAnswer").textContent = "Searching your graph & reports…";
+  const res = await apiFetch("/api/query", {
+    method: "POST", headers: authHeaders(true), body: JSON.stringify({ query: q })
+  });
+  const data = await res.json();
+  document.getElementById("quickAnswer").innerHTML =
+    `<div style="color:var(--text);">${esc(data.answer)}</div>` +
+    (data.sources?.length ? `<div class="muted small" style="margin-top:6px;">Source: ${data.sources.map(s => esc(s.filename)).join(", ")}</div>` : "");
+}
+
+async function askQuery() {
+  const input = document.getElementById("queryInput");
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = "";
+
+  const chat = document.getElementById("chatHistory");
+  chat.insertAdjacentHTML("beforeend", `<div class="msg msg-user">${esc(q)}</div>`);
+  chat.scrollTop = chat.scrollHeight;
+
+  const res = await apiFetch("/api/query", {
+    method: "POST", headers: authHeaders(true), body: JSON.stringify({ query: q })
+  });
+  const data = await res.json();
+
+  const sourcesHtml = (data.sources || []).map(s => `
+    <div class="source-card">
+      <strong>${esc(s.filename)}</strong>
+      <span class="muted"> · relevance ${(s.score || 0).toFixed(2)}</span>
+      ${s.snippet ? `<div class="snippet">"${esc(s.snippet)}"</div>` : ""}
+    </div>
+  `).join("");
+
+  chat.insertAdjacentHTML("beforeend", `
+    <div class="msg msg-bot">
+      <div>${esc(data.answer || data.error)}</div>
+      ${sourcesHtml}
+    </div>
+  `);
+  chat.scrollTop = chat.scrollHeight;
+
+  const card = document.getElementById("qaTrendCard");
+  if (data.biomarker_detected && data.trend_points && data.trend_points.length >= 2 && typeof Chart !== "undefined") {
+    card.classList.remove("hidden");
+    document.getElementById("qaTrendTitle").textContent = `${data.biomarker_detected} Trend`;
+    if (qaTrendChartInstance) qaTrendChartInstance.destroy();
+    qaTrendChartInstance = new Chart(document.getElementById("qaTrendChart"), {
+      type: "line",
+      data: {
+        labels: data.trend_points.map(p => p.date),
+        datasets: [{
+          label: data.biomarker_detected,
+          data: data.trend_points.map(p => p.value),
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56,189,248,0.14)",
+          fill: true,
+          tension: 0.3,
+          pointRadius: 5,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: "#e2e8f0" } } },
+        scales: {
+          x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } }
+        }
+      }
+    });
+  } else {
+    card.classList.add("hidden");
+  }
+}
+
+// ==================== Interactive SVG Knowledge Graph ====================
+async function loadGraph() {
+  const res = await apiFetch("/api/graph-summary", { headers: authHeaders() });
+  const data = await res.json();
+
+  document.getElementById("kpiEdges").textContent = data.edge_count || 0;
+  document.getElementById("kpiNodesSub").textContent = `${data.node_count || 0} graph nodes`;
+  document.getElementById("graphStatsText").textContent =
+    `${data.node_count || 0} nodes · ${data.edge_count || 0} relationships`;
+
+  const breakdown = document.getElementById("graphBreakdown");
+  const types = Object.entries(data.by_type || {});
+  breakdown.innerHTML = types.length
+    ? types.map(([k, v]) => `<span class="type-pill type-${esc(k)}">${esc(k.replace("_"," "))}: ${v}</span>`).join("")
+    : `<span class="muted">Upload a document to populate your knowledge graph.</span>`;
+
+  renderGraphSvg(data.nodes || [], data.edges || []);
+}
+
+function renderGraphSvg(nodes, edges) {
+  const svg = document.getElementById("graphSvg");
+  const tooltip = document.getElementById("graphTooltip");
+  const rect = svg.getBoundingClientRect();
+  const W = rect.width || 900;
+  const H = rect.height || 440;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+
+  if (!nodes.length) {
+    svg.innerHTML = `<text x="${W/2}" y="${H/2}" fill="#94a3b8" text-anchor="middle" font-size="14">No graph nodes yet — upload a medical report to build your graph.</text>`;
+    return;
+  }
+
+  // Group nodes cleanly by type columns so relationships read left-to-right
+  const typeOrder = ["medication", "condition", "icd10", "lab_value", "date"];
+  const groups = {};
+  typeOrder.forEach(t => groups[t] = []);
+  nodes.forEach(n => {
+    const key = groups[n.type] ? n.type : "lab_value";
+    groups[key].push(n);
+  });
+  const activeTypes = typeOrder.filter(t => groups[t].length > 0);
+  const pos = {};
+  const padX = 95, padY = 48;
+  const usableW = Math.max(W - padX * 2, 100);
+  const usableH = Math.max(H - padY * 2, 100);
+
+  activeTypes.forEach((t, colIdx) => {
+    const list = groups[t];
+    const x = activeTypes.length === 1 ? W / 2 : padX + (colIdx / (activeTypes.length - 1)) * usableW;
+    list.forEach((n, rowIdx) => {
+      const y = list.length === 1 ? H / 2 : padY + (rowIdx / (list.length - 1)) * usableH;
+      pos[n.id] = { x, y };
+    });
+  });
+
+  const ns = "http://www.w3.org/2000/svg";
+  const defs = document.createElementNS(ns, "defs");
+  defs.innerHTML = `<marker id="arrow" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker>`;
+  svg.appendChild(defs);
+
+  // Draw edges
+  edges.forEach(e => {
+    const a = pos[e.source], b = pos[e.target];
+    if (!a || !b) return;
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+    line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+    line.setAttribute("stroke", "#475569");
+    line.setAttribute("stroke-width", "1.5");
+    line.setAttribute("marker-end", "url(#arrow)");
+    svg.appendChild(line);
+
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 4;
+    const lbl = document.createElementNS(ns, "text");
+    lbl.setAttribute("x", mx); lbl.setAttribute("y", my);
+    lbl.setAttribute("fill", "#64748b");
+    lbl.setAttribute("font-size", "9");
+    lbl.setAttribute("text-anchor", "middle");
+    lbl.textContent = e.relation;
+    svg.appendChild(lbl);
+  });
+
+  // Draw nodes
+  nodes.forEach(n => {
+    const p = pos[n.id];
+    if (!p) return;
+    const g = document.createElementNS(ns, "g");
+    g.style.cursor = "pointer";
+
+    const circle = document.createElementNS(ns, "circle");
+    circle.setAttribute("cx", p.x); circle.setAttribute("cy", p.y);
+    circle.setAttribute("r", "12");
+    circle.setAttribute("fill", NODE_COLORS[n.type] || "#94a3b8");
+    circle.setAttribute("stroke", n.confirmed ? "#f8fafc" : "#0b1120");
+    circle.setAttribute("stroke-width", n.confirmed ? "2.5" : "1.5");
+    g.appendChild(circle);
+
+    const text = document.createElementNS(ns, "text");
+    text.setAttribute("x", p.x); text.setAttribute("y", p.y + 26);
+    text.setAttribute("fill", "#e2e8f0");
+    text.setAttribute("font-size", "11");
+    text.setAttribute("text-anchor", "middle");
+    const shortLabel = (n.label || "").length > 22 ? n.label.slice(0, 21) + "…" : n.label;
+    text.textContent = shortLabel;
+    g.appendChild(text);
+
+    g.addEventListener("mouseenter", ev => {
+      tooltip.style.display = "block";
+      tooltip.innerHTML = `<strong>${esc(n.label)}</strong><br><span style="color:#94a3b8;">Type: ${esc(n.type.replace("_"," "))}${n.date ? "<br>Date: " + esc(n.date) : ""}${n.filename ? "<br>Source: " + esc(n.filename) : ""}<br>Status: ${n.confirmed ? "Verified" : "Pending"}</span>`;
+    });
+    g.addEventListener("mousemove", ev => {
+      const box = document.getElementById("graphContainer").getBoundingClientRect();
+      tooltip.style.left = Math.min(ev.clientX - box.left + 12, box.width - 230) + "px";
+      tooltip.style.top = Math.max(ev.clientY - box.top - 10, 8) + "px";
+    });
+    g.addEventListener("mouseleave", () => tooltip.style.display = "none");
+
+    svg.appendChild(g);
+  });
+}
+
+// ==================== Doctor Summary (SOAP) ====================
 async function loadSummary() {
-  if (!API_KEY) return;
-  const res = await fetch(BASE + "/api/consult-summary", { headers: headers() });
+  const res = await apiFetch("/api/consult-summary", { headers: authHeaders() });
   const s = await res.json();
-  document.getElementById("summary").innerHTML =
-    `<b>S:</b> ${s.subjective}<br><b>O:</b> ${s.objective}<br><b>A:</b> ${s.assessment}<br><b>P:</b> ${s.plan}`;
+  document.getElementById("soapS").textContent = s.subjective || "—";
+  document.getElementById("soapO").textContent = s.objective || "—";
+  document.getElementById("soapA").textContent = s.assessment || "—";
+  document.getElementById("soapP").textContent = s.plan || "—";
+
+  const labs = s.labs_table || [];
+  document.getElementById("soapLabsBody").innerHTML = labs.map(l => `
+    <tr>
+      <td><strong>${esc(l.name)}</strong></td>
+      <td>${esc(l.value)}${esc(l.unit)}</td>
+      <td class="muted">${esc(l.date)}</td>
+      <td><span class="pill ${l.confirmed ? "confirmed" : "pending"}">${l.confirmed ? "Verified" : "Pending"}</span></td>
+    </tr>
+  `).join("") || `<tr><td colspan="4" class="muted" style="text-align:center; padding:16px;">No lab values recorded yet.</td></tr>`;
+
+  document.getElementById("soapSources").textContent = s.source_documents?.length
+    ? "Source Documents: " + s.source_documents.join(", ")
+    : "No source documents yet.";
 }
 
-async function loadGraphSummary() {
-  if (!API_KEY) return;
-  const res = await fetch(BASE + "/api/graph-summary", { headers: headers() });
-  const s = await res.json();
-  document.getElementById("graphSummary").innerHTML =
-    `Nodes: ${s.node_count}, Edges: ${s.edge_count}<br>` +
-    Object.entries(s.by_type).map(([k,v]) => `${k}: ${v}`).join("<br>");
+// ==================== Boot ====================
+async function init() {
+  wireDropzone("quickDropzone", f => uploadSelectedFile(f, "quickUploadStatus"));
+  wireDropzone("mainDropzone", f => {
+    PENDING_FILE = f;
+    document.getElementById("uploadStatus").innerHTML =
+      `<div class="alert alert-ok" style="margin:0;">Ready to upload: <strong>${esc(f.name)}</strong> (${(f.size/1024).toFixed(1)} KB)</div>`;
+  });
+
+  await loadBiomarkers();
+
+  if (TOKEN) {
+    try {
+      const res = await fetch("/api/auth/me", { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        CURRENT_USER = data.user;
+        showAppShell();
+        await refreshAll();
+        return;
+      }
+    } catch (_) {}
+    clearSession();
+  }
+  showAuthScreen();
 }
 
-refreshTenantInfo();
-if (API_KEY) { loadDocs(); loadEntities(); }
+init();
 </script>
 </body>
 </html>

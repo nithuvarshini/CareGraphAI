@@ -1,0 +1,10 @@
+venv/
+backend/venv/
+__pycache__/
+*.pyc
+.git/
+.github/
+data/caregraph.db
+data/uploads/*
+!data/uploads/.gitkeep
+.env
